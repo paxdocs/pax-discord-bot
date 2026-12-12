@@ -1,0 +1,3 @@
+pax-api==3.11.0
+discord.py==2.7.1
+python-dotenv==1.2.4
