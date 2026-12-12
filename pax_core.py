@@ -63,8 +63,38 @@ def error_text(e: Exception) -> str:
     if code in hints:
         return hints[code]
     if isinstance(e, PaxError):
-        return f"{e} ({code})" if code else str(e)
+        msg = str(e)
+        return f"{msg} ({code})" if code and code not in msg else msg
     return "Something went wrong. Please try again."
+
+
+OPEN_STATUSES = {"open", "partially_filled"}
+
+
+def order_view(o: Any) -> Dict[str, Any]:
+    """One order in a single shape. Live keys return `id`/`price` and upper-case values; sandbox
+    keys return `order_id`/`limit_price`; a new order may come wrapped in `order`."""
+    o = o.get("order", o) if isinstance(o, dict) else {}
+    return {
+        "id": o.get("id") or o.get("order_id"),
+        "market_id": o.get("market_id"),
+        "action": str(o.get("action") or "buy").upper(),
+        "side": str(o.get("side") or "").upper(),
+        "price": o.get("price") if o.get("price") is not None else o.get("limit_price"),
+        "size": o.get("size"),
+        "filled_size": o.get("filled_size"),
+        "status": str(o.get("status") or "").lower(),
+    }
+
+
+def position_view(p: Dict[str, Any]) -> Dict[str, Any]:
+    """One position in a single shape (live keys return `lots`, sandbox keys `shares`)."""
+    return {
+        "market_id": p.get("market_id"),
+        "side": str(p.get("side") or "").upper(),
+        "shares": p.get("lots") if p.get("lots") is not None else p.get("shares"),
+        "avg_price": p.get("avg_price"),
+    }
 
 
 @dataclass
@@ -137,14 +167,16 @@ class Pax:
     async def place(self, account: str, plan: OrderPlan) -> Dict[str, Any]:
         res = await self._run(self.client.place_order, plan.market_id, plan.side, str(plan.price), str(plan.size),
                               on_behalf_of=account)
-        return _data(res)
+        return order_view(_data(res))
 
     async def positions(self, account: str) -> List[Dict[str, Any]]:
-        return _data(await self._run(self.client.get_positions, on_behalf_of=account)).get("positions") or []
+        rows = _data(await self._run(self.client.get_positions, on_behalf_of=account)).get("positions") or []
+        return [position_view(p) for p in rows]
 
     async def open_orders(self, account: str) -> List[Dict[str, Any]]:
-        res = await self._run(self.client.get_orders, status=["open", "partially_filled"], on_behalf_of=account, limit=20)
-        return _data(res).get("orders") or []
+        res = await self._run(self.client.get_orders, status=["open", "partially_filled"], on_behalf_of=account, limit=50)
+        rows = [order_view(o) for o in _data(res).get("orders") or []]
+        return [o for o in rows if o["status"] in OPEN_STATUSES and o["id"]]
 
     async def cancel(self, account: str, order_id: str) -> None:
         await self._run(self.client.cancel_order, order_id, on_behalf_of=account)

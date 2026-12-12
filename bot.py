@@ -253,7 +253,7 @@ async def positions_cmd(interaction: discord.Interaction) -> None:
     if not rows:
         await interaction.followup.send("No open positions.", ephemeral=True)
         return
-    lines = [f"{r.get('side')} {r.get('lots')} @ {r.get('avg_price')}  `{r.get('market_id')}`" for r in rows[:20]]
+    lines = [f"{r.get('side')} {r.get('shares')} @ {r.get('avg_price')}  `{r.get('market_id')}`" for r in rows[:20]]
     more = f"\n...and {len(rows) - 20} more" if len(rows) > 20 else ""
     await interaction.followup.send("**Positions**\n" + "\n".join(lines) + more, ephemeral=True)
 
